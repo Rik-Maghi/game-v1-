@@ -185,15 +185,18 @@
         </p>
 
         <div class="settings-grid">
-          <div class="setting-group">
+          <div class="setting-group full-width">
             <label id="lbl-mode">Mode Permainan</label>
             <div class="seg-row" id="seg-mode">
-              <button class="seg-btn active" data-val="2p" id="mode-2p">2P Duel (Layar Belah)</button>
+              <button class="seg-btn active" data-val="2p" id="mode-2p">2P Lokal</button>
               <button class="seg-btn" data-val="ai" id="mode-ai">1P vs AI Bot</button>
+              <button class="seg-btn" data-val="host" id="mode-host">Dosen (Buat Room)</button>
+              <button class="seg-btn" data-val="join" id="mode-join">Murid (Gabung Room)</button>
             </div>
           </div>
 
-          <div class="setting-group">
+          <!-- Local / AI Options -->
+          <div class="setting-group" id="local-dir-group">
             <label id="lbl-direction">Arah Kosakata</label>
             <div class="seg-row" id="seg-dir">
               <button class="seg-btn active" data-val="en-id">EN → ID</button>
@@ -202,7 +205,7 @@
             </div>
           </div>
 
-          <div class="setting-group">
+          <div class="setting-group" id="choices-group">
             <label id="lbl-choices">Jumlah Pilihan</label>
             <div class="seg-row" id="seg-choices">
               <button class="seg-btn active" data-val="2" id="choice-2">2 Pilihan (Cepat)</button>
@@ -210,7 +213,7 @@
             </div>
           </div>
 
-          <div class="setting-group">
+          <div class="setting-group" id="local-cat-group">
             <label id="lbl-category">Kategori Kata</label>
             <select id="select-category" class="styled-select"></select>
           </div>
@@ -224,13 +227,41 @@
             </div>
           </div>
 
-          <div class="setting-group">
+          <div class="setting-group" id="hp-group">
             <label id="lbl-hp">HP Awal</label>
             <div class="seg-row" id="seg-hp">
               <button class="seg-btn active" data-val="1000">1000</button>
               <button class="seg-btn" data-val="1500">1500</button>
               <button class="seg-btn" data-val="2000">2000</button>
             </div>
+          </div>
+
+          <!-- Lecturer (Host) PDF & API Setup -->
+          <div class="setting-group full-width hidden" id="lecturer-setup">
+            <label id="lbl-pdf-upload">Materi Slide PDF (Opsional — kosongkan untuk pakai Kosakata)</label>
+            <div class="lecturer-box">
+              <input type="file" id="pdf-file-input" accept=".pdf" class="styled-input" />
+              <div class="api-row">
+                <input type="password" id="gemini-api-input" class="styled-input" placeholder="Gemini API Key (opsional, disimpan di browser Anda)" />
+                <button type="button" class="secondary-btn small-btn" id="btn-generate-quiz">Buat Soal</button>
+              </div>
+              <div class="deck-status" id="deck-status">Siap menggunakan bank kosakata bawaan (atau upload PDF slide).</div>
+            </div>
+          </div>
+
+          <!-- Student (Join) Setup -->
+          <div class="setting-group full-width hidden" id="student-setup">
+            <div class="student-join-grid">
+              <div>
+                <label id="lbl-student-name">Nama Murid</label>
+                <input type="text" id="input-student-name" class="styled-input" placeholder="Contoh: Budi" maxlength="20" />
+              </div>
+              <div>
+                <label id="lbl-room-code">Kode Room</label>
+                <input type="text" id="input-room-code" class="styled-input code-input" placeholder="Contoh: A7K2P" maxlength="8" />
+              </div>
+            </div>
+            <div class="deck-status" id="join-status"></div>
           </div>
         </div>
 
@@ -270,6 +301,60 @@
           <button class="start-btn" id="btn-rematch">MAIN LAGI</button>
           <button class="secondary-btn" id="btn-back-lobby">PENGATURAN</button>
         </div>
+      </div>
+    </div>
+
+    <!-- LECTURER HOST DASHBOARD OVERLAY -->
+    <div class="overlay-backdrop hidden" id="host-dashboard-overlay">
+      <div class="modal-card host-card">
+        <div class="modal-top-bar">
+          <div>
+            <div class="brand-sub" id="host-room-label">ROOM DOSEN AKTIF</div>
+            <div class="room-code-big" id="host-room-code">-----</div>
+          </div>
+          <div class="host-meta-badges">
+            <span class="pill-badge" id="host-matches-badge">0 Pertandingan Aktif</span>
+            <button class="secondary-btn small-btn" id="btn-copy-code">Salin Kode</button>
+            <button class="secondary-btn small-btn danger-btn" id="btn-close-room">Tutup Room</button>
+          </div>
+        </div>
+        <div class="leaderboard-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th id="th-name">Nama Murid</th>
+                <th id="th-score">Skor</th>
+                <th id="th-wins">Menang</th>
+                <th id="th-status">Status</th>
+              </tr>
+            </thead>
+            <tbody id="host-lb-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- STUDENT WAITING ROOM OVERLAY -->
+    <div class="overlay-backdrop hidden" id="waiting-overlay">
+      <div class="modal-card waiting-card">
+        <div class="ko-stamp" id="wait-room-badge">ROOM: -----</div>
+        <div class="victory-label wait-title" id="wait-title">MENCARI LAWAN...</div>
+        <div class="wait-sub" id="wait-timer-text">Menunggu lawan di ruang tunggu (0d)</div>
+        <div class="leaderboard-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Nama</th>
+                <th>Skor</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="student-lb-body"></tbody>
+          </table>
+        </div>
+        <button class="secondary-btn" id="btn-leave-room">Keluar Room</button>
       </div>
     </div>
   </div>

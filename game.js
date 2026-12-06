@@ -1,5 +1,7 @@
 import { VOCAB_CATEGORIES, VOCAB_LIST } from './vocab.js';
 import { sound } from './audio.js';
+import { extractTextFromPdf, generateQuizWithGemini, generateQuizOffline } from './pdf-quiz.js';
+import { HostRoomManager, ClientRoomManager } from './multiplayer.js';
 
 // ==================== FIGHTERS ROSTER ====================
 const FIGHTERS = {
@@ -38,8 +40,13 @@ const I18N = {
   id: {
     lobbyDesc: 'Duel kosakata layar belah ala game fighting! Jawab cepat untuk menyerang, bangun kombo, dan lepaskan Ultimate.',
     mode: 'Mode Permainan',
-    mode2p: '2P Duel (Layar Belah)',
+    mode2p: '2P Lokal',
     modeAi: '1P vs AI Bot',
+    modeHost: 'Dosen (Buat Room)',
+    modeJoin: 'Murid (Gabung Room)',
+    startHost: 'BUKA ROOM DOSEN',
+    startJoin: 'GABUNG ROOM',
+    findNextOpponent: 'CARI LAWAN (RUANG TUNGGU)',
     direction: 'Arah Kosakata',
     dirMixed: 'Campuran',
     choices: 'Jumlah Pilihan',
@@ -75,8 +82,13 @@ const I18N = {
   en: {
     lobbyDesc: 'Split-screen vocabulary fighting duel! Answer fast to strike, build combos, and unleash your Ultimate.',
     mode: 'Game Mode',
-    mode2p: '2P Duel (Split-Screen)',
+    mode2p: '2P Local',
     modeAi: '1P vs AI Bot',
+    modeHost: 'Lecturer (Host Room)',
+    modeJoin: 'Student (Join Room)',
+    startHost: 'OPEN LECTURER ROOM',
+    startJoin: 'JOIN ROOM',
+    findNextOpponent: 'FIND NEXT OPPONENT (WAIT ROOM)',
     direction: 'Quiz Direction',
     dirMixed: 'Mixed',
     choices: 'Answer Choices',
@@ -126,6 +138,12 @@ const state = {
   aiTimeout: null,
   p1: null,
   p2: null,
+  customDeck: null,
+  onlineMatch: null, // { matchId, mySide, deck }
+  hostManager: null,
+  clientManager: null,
+  waitTimerInterval: null,
+  waitSeconds: 0,
 };
 
 function createPlayerState(id, name) {
@@ -149,8 +167,18 @@ const el = {
   app: document.getElementById('app'),
   lobbyOverlay: document.getElementById('lobby-overlay'),
   victoryOverlay: document.getElementById('victory-overlay'),
+  hostDashboardOverlay: document.getElementById('host-dashboard-overlay'),
+  waitingOverlay: document.getElementById('waiting-overlay'),
   selectCategory: document.getElementById('select-category'),
   aiSpeedGroup: document.getElementById('ai-speed-group'),
+  localDirGroup: document.getElementById('local-dir-group'),
+  localCatGroup: document.getElementById('local-cat-group'),
+  choicesGroup: document.getElementById('choices-group'),
+  hpGroup: document.getElementById('hp-group'),
+  lecturerSetup: document.getElementById('lecturer-setup'),
+  studentSetup: document.getElementById('student-setup'),
+  p1Panel: document.getElementById('p1-panel'),
+  p2Panel: document.getElementById('p2-panel'),
   matchTimer: document.getElementById('match-timer'),
   ultBanner: document.getElementById('ult-banner'),
   ultBannerText: document.getElementById('ult-banner-text'),
@@ -227,6 +255,9 @@ function applyUiLanguage() {
   document.getElementById('lbl-mode').textContent = t.mode;
   document.getElementById('mode-2p').textContent = t.mode2p;
   document.getElementById('mode-ai').textContent = t.modeAi;
+  document.getElementById('mode-host').textContent = t.modeHost;
+  document.getElementById('mode-join').textContent = t.modeJoin;
+  updateStartButtonLabel();
   document.getElementById('lbl-direction').textContent = t.direction;
   document.getElementById('dir-mixed').textContent = t.dirMixed;
   document.getElementById('lbl-choices').textContent = t.choices;
@@ -239,7 +270,7 @@ function applyUiLanguage() {
   document.getElementById('ai-hard').textContent = t.aiHard;
   document.getElementById('lbl-hp').textContent = t.hp;
   document.getElementById('controls-hint').innerHTML = t.controlsHint;
-  document.getElementById('btn-start-match').textContent = t.startBtn;
+  updateStartButtonLabel();
 
   document.getElementById('victory-label').textContent = t.victory;
   document.getElementById('btn-rematch').textContent = t.rematch;
@@ -273,7 +304,19 @@ function bindSegmented(containerId, onChange) {
   });
 }
 
+function updateStartButtonLabel() {
+  const t = I18N[state.uiLang];
+  const btn = document.getElementById('btn-start-match');
+  if (state.mode === 'host') btn.textContent = t.startHost;
+  else if (state.mode === 'join') btn.textContent = t.startJoin;
+  else btn.textContent = t.startBtn;
+}
+
 function bindLobbyControls() {
+  const savedKey = localStorage.getItem('wfa_gemini_key') || '';
+  const apiInput = document.getElementById('gemini-api-input');
+  if (apiInput && savedKey) apiInput.value = savedKey;
+
   document.getElementById('lobby-lang-id').addEventListener('click', () => {
     state.uiLang = 'id';
     document.getElementById('lobby-lang-id').classList.add('active');
@@ -290,7 +333,15 @@ function bindLobbyControls() {
 
   bindSegmented('seg-mode', (val) => {
     state.mode = val;
+    const isLocalOrAi = val === '2p' || val === 'ai';
     el.aiSpeedGroup.style.display = val === 'ai' ? 'flex' : 'none';
+    el.localDirGroup.style.display = isLocalOrAi ? 'flex' : 'none';
+    el.localCatGroup.style.display = isLocalOrAi ? 'flex' : 'none';
+    el.choicesGroup.style.display = val === 'join' ? 'none' : 'flex';
+    el.hpGroup.style.display = val === 'join' ? 'none' : 'flex';
+    el.lecturerSetup.classList.toggle('hidden', val !== 'host');
+    el.studentSetup.classList.toggle('hidden', val !== 'join');
+    updateStartButtonLabel();
   });
 
   bindSegmented('seg-dir', (val) => {
@@ -313,17 +364,100 @@ function bindLobbyControls() {
     state.category = e.target.value;
   });
 
+  // PDF Quiz Generator for Lecturer
+  document.getElementById('btn-generate-quiz').addEventListener('click', async () => {
+    const fileInput = document.getElementById('pdf-file-input');
+    const statusEl = document.getElementById('deck-status');
+    const file = fileInput.files?.[0];
+    if (!file) {
+      statusEl.textContent = state.uiLang === 'id' ? 'Pilih file PDF terlebih dahulu!' : 'Please select a PDF file first!';
+      return;
+    }
+
+    const apiKey = apiInput.value.trim();
+    if (apiKey) localStorage.setItem('wfa_gemini_key', apiKey);
+
+    try {
+      statusEl.textContent = state.uiLang === 'id' ? 'Membaca isi slide PDF...' : 'Extracting text from PDF slides...';
+      const slideText = await extractTextFromPdf(file);
+      if (!slideText || slideText.length < 30) {
+        statusEl.textContent = state.uiLang === 'id' ? 'Teks PDF tidak terbaca (mungkin berupa gambar scan).' : 'Could not extract text from PDF.';
+        return;
+      }
+
+      if (apiKey) {
+        statusEl.textContent = state.uiLang === 'id' ? 'Membuat soal dengan Gemini AI...' : 'Generating quiz with Gemini AI...';
+        state.customDeck = await generateQuizWithGemini(slideText, apiKey, state.uiLang, state.choicesCount, 15);
+      } else {
+        statusEl.textContent = state.uiLang === 'id' ? 'Membuat soal offline dari kata kunci slide...' : 'Generating offline quiz from slide keywords...';
+        state.customDeck = generateQuizOffline(slideText, state.choicesCount);
+      }
+
+      if (!state.customDeck || state.customDeck.length === 0) {
+        statusEl.textContent = state.uiLang === 'id' ? 'Gagal membuat soal dari PDF ini. Coba masukkan Gemini API Key.' : 'Could not generate questions. Try adding a Gemini API Key.';
+        state.customDeck = null;
+      } else {
+        statusEl.textContent = state.uiLang === 'id'
+          ? `Siap! ${state.customDeck.length} soal berhasil dibuat dari ${file.name}.`
+          : `Ready! ${state.customDeck.length} questions generated from ${file.name}.`;
+      }
+    } catch (err) {
+      statusEl.textContent = `Error: ${err.message}`;
+    }
+  });
+
   document.getElementById('btn-start-match').addEventListener('click', () => {
-    startMatch();
+    if (state.mode === 'host') {
+      startLecturerRoom();
+    } else if (state.mode === 'join') {
+      joinLecturerRoom();
+    } else {
+      startMatch();
+    }
   });
 
   document.getElementById('btn-rematch').addEventListener('click', () => {
     el.victoryOverlay.classList.add('hidden');
-    startMatch();
+    if (state.onlineMatch && state.clientManager) {
+      state.onlineMatch = null;
+      enterWaitingRoom();
+      state.clientManager.sendReadyToWait();
+    } else {
+      startMatch();
+    }
   });
 
   document.getElementById('btn-back-lobby').addEventListener('click', () => {
     el.victoryOverlay.classList.add('hidden');
+    if (state.clientManager) {
+      state.clientManager.destroy();
+      state.clientManager = null;
+      state.onlineMatch = null;
+    }
+    el.lobbyOverlay.classList.remove('hidden');
+  });
+
+  document.getElementById('btn-copy-code').addEventListener('click', () => {
+    const code = document.getElementById('host-room-code').textContent;
+    navigator.clipboard?.writeText(code);
+  });
+
+  document.getElementById('btn-close-room').addEventListener('click', () => {
+    if (state.hostManager) {
+      state.hostManager.destroy();
+      state.hostManager = null;
+    }
+    el.hostDashboardOverlay.classList.add('hidden');
+    el.lobbyOverlay.classList.remove('hidden');
+  });
+
+  document.getElementById('btn-leave-room').addEventListener('click', () => {
+    stopWaitTimer();
+    if (state.clientManager) {
+      state.clientManager.destroy();
+      state.clientManager = null;
+    }
+    el.waitingOverlay.classList.add('hidden');
     el.lobbyOverlay.classList.remove('hidden');
   });
 }
@@ -418,6 +552,21 @@ function getFilteredPool() {
 
 function nextQuestion(playerKey) {
   if (!state.running) return;
+
+  // Custom PDF / Room Deck
+  const activeDeck = state.onlineMatch?.deck || null;
+  if (activeDeck && activeDeck.length > 0) {
+    const q = activeDeck[Math.floor(Math.random() * activeDeck.length)];
+    const options = q.options.map((text, idx) => ({
+      text,
+      isCorrect: idx === q.answerIdx,
+    }));
+    state[playerKey].currentQ = { dir: 'custom', promptText: q.prompt, correctText: q.options[q.answerIdx], options };
+    state[playerKey].questionStartTime = performance.now();
+    renderQuestion(playerKey);
+    return;
+  }
+
   const pool = getFilteredPool();
   const target = pool[Math.floor(Math.random() * pool.length)];
 
@@ -456,6 +605,11 @@ function nextQuestion(playerKey) {
 
 function updateQuestionHint(playerKey, dir) {
   const t = I18N[state.uiLang];
+  if (dir === 'custom') {
+    el[playerKey].dirPill.textContent = 'SLIDE QUIZ';
+    el[playerKey].promptHint.textContent = state.uiLang === 'id' ? 'Pilih jawaban yang tepat:' : 'Choose the correct answer:';
+    return;
+  }
   el[playerKey].dirPill.textContent = dir === 'en-id' ? 'EN → ID' : 'ID → EN';
   el[playerKey].promptHint.textContent = dir === 'en-id' ? t.promptHintEnId : t.promptHintIdEn;
 }
@@ -465,6 +619,7 @@ function renderQuestion(playerKey) {
   const dom = el[playerKey];
   updateQuestionHint(playerKey, q.dir);
   dom.word.textContent = q.promptText;
+  dom.word.classList.toggle('is-sentence', q.promptText.length > 22);
 
   const keys = playerKey === 'p1'
     ? (state.choicesCount === 2 ? ['A', 'S'] : ['A', 'S', 'D', 'F'])
@@ -487,6 +642,7 @@ function renderQuestion(playerKey) {
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (playerKey === 'p2' && state.mode === 'ai') return;
+      if (state.onlineMatch && playerKey !== state.onlineMatch.mySide) return;
       handleAnswer(playerKey, idx, btn);
     });
 
@@ -497,6 +653,7 @@ function renderQuestion(playerKey) {
 // ==================== COMBAT & INPUT HANDLING ====================
 function handleAnswer(playerKey, optionIdx, btnEl = null) {
   if (!state.running) return;
+  if (state.onlineMatch && playerKey !== state.onlineMatch.mySide) return;
   const attacker = state[playerKey];
   if (attacker.locked || !attacker.currentQ) return;
 
@@ -560,13 +717,25 @@ function handleAnswer(playerKey, optionIdx, btnEl = null) {
       sound.playHit(attacker.combo);
     }
 
-    defender.hp = Math.max(0, defender.hp - damage);
-    triggerCombatAnimations(playerKey, defenderKey, damage, isUlt, attacker.combo, speedTag);
-    updateHud();
+    if (state.onlineMatch && state.clientManager) {
+      state.clientManager.sendAction({
+        matchId: state.onlineMatch.matchId,
+        correct: true,
+        damage,
+        isUlt,
+        combo: attacker.combo,
+        speedTag,
+        mana: attacker.ult,
+      });
+    } else {
+      defender.hp = Math.max(0, defender.hp - damage);
+      triggerCombatAnimations(playerKey, defenderKey, damage, isUlt, attacker.combo, speedTag);
+      updateHud();
 
-    if (defender.hp <= 0) {
-      endMatch(playerKey);
-      return;
+      if (defender.hp <= 0) {
+        endMatch(playerKey);
+        return;
+      }
     }
 
     attacker.locked = true;
@@ -584,6 +753,16 @@ function handleAnswer(playerKey, optionIdx, btnEl = null) {
     attacker.locked = true;
     el[playerKey].cooldown.classList.remove('hidden');
     updateHud();
+
+    if (state.onlineMatch && state.clientManager) {
+      state.clientManager.sendAction({
+        matchId: state.onlineMatch.matchId,
+        correct: false,
+        damage: 0,
+        combo: 0,
+        mana: attacker.ult,
+      });
+    }
 
     setTimeout(() => {
       el[playerKey].cooldown.classList.add('hidden');
@@ -796,3 +975,270 @@ function endMatch(winnerKey) {
 }
 
 init();
+
+// ==================== LECTURER ROOM & STUDENT ONLINE ====================
+function buildFallbackVocabDeck(choicesCount) {
+  return VOCAB_LIST.slice(0, 40).map((item) => {
+    const distractors = [];
+    const used = new Set([item.id]);
+    while (distractors.length < choicesCount - 1) {
+      const cand = VOCAB_LIST[Math.floor(Math.random() * VOCAB_LIST.length)].id;
+      if (!used.has(cand)) {
+        used.add(cand);
+        distractors.push(cand);
+      }
+    }
+    const opts = [item.id, ...distractors];
+    let answerIdx = 0;
+    for (let i = opts.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [opts[i], opts[j]] = [opts[j], opts[i]];
+      if (i === answerIdx) answerIdx = j;
+      else if (j === answerIdx) answerIdx = i;
+    }
+    return { prompt: item.en, options: opts, answerIdx };
+  });
+}
+
+async function startLecturerRoom() {
+  const statusEl = document.getElementById('deck-status');
+  const deck = state.customDeck && state.customDeck.length > 0
+    ? state.customDeck
+    : buildFallbackVocabDeck(state.choicesCount);
+
+  statusEl.textContent = state.uiLang === 'id' ? 'Membuka Room Dosen...' : 'Opening Lecturer Room...';
+
+  try {
+    state.hostManager = new HostRoomManager({
+      onStateChange: (info) => renderHostDashboard(info),
+      onError: (msg) => {
+        statusEl.textContent = `Room Error: ${msg}`;
+      },
+    });
+
+    const code = await state.hostManager.createRoom({
+      deck,
+      maxHp: state.maxHp,
+      choicesCount: state.choicesCount,
+    });
+
+    document.getElementById('host-room-code').textContent = code;
+    el.lobbyOverlay.classList.add('hidden');
+    el.hostDashboardOverlay.classList.remove('hidden');
+  } catch (err) {
+    statusEl.textContent = `Gagal membuka room: ${err.message}`;
+  }
+}
+
+function renderHostDashboard(info) {
+  document.getElementById('host-room-code').textContent = info.roomCode || '-----';
+  document.getElementById('host-matches-badge').textContent = state.uiLang === 'id'
+    ? `${info.activeMatches} Pertandingan Aktif`
+    : `${info.activeMatches} Active Matches`;
+
+  const tbody = document.getElementById('host-lb-body');
+  tbody.innerHTML = '';
+  info.leaderboard.forEach((s, idx) => {
+    const tr = document.createElement('tr');
+    const statusLabel = s.status === 'fighting'
+      ? (state.uiLang === 'id' ? '⚔️ Bertanding' : '⚔️ Fighting')
+      : (state.uiLang === 'id' ? '⏳ Menunggu' : '⏳ Waiting');
+    tr.innerHTML = `
+      <td>${idx + 1}</td>
+      <td><strong>${s.name}</strong></td>
+      <td><strong>${s.score}</strong></td>
+      <td>${s.wins}/${s.matches}</td>
+      <td>${statusLabel}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function joinLecturerRoom() {
+  const name = document.getElementById('input-student-name').value.trim();
+  const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+  const statusEl = document.getElementById('join-status');
+
+  if (!name || !code) {
+    statusEl.textContent = state.uiLang === 'id' ? 'Isi Nama Murid dan Kode Room!' : 'Enter Student Name and Room Code!';
+    return;
+  }
+
+  statusEl.textContent = state.uiLang === 'id' ? 'Menghubungkan ke Room...' : 'Connecting to Room...';
+
+  try {
+    state.clientManager = new ClientRoomManager({
+      onJoined: (info) => {
+        state.maxHp = info.maxHp;
+        state.choicesCount = info.choicesCount;
+        document.getElementById('wait-room-badge').textContent = `ROOM: ${info.roomCode}`;
+        el.lobbyOverlay.classList.add('hidden');
+        enterWaitingRoom();
+      },
+      onMatchStart: (msg) => startOnlineMatch(msg),
+      onMatchUpdate: (msg) => handleOnlineUpdate(msg),
+      onMatchEnd: (msg) => handleOnlineEnd(msg),
+      onLeaderboard: (lb) => renderStudentLeaderboard(lb),
+      onError: (msg) => {
+        statusEl.textContent = `Error: ${msg}`;
+      },
+      onClose: () => {
+        stopMatch();
+        stopWaitTimer();
+        el.waitingOverlay.classList.add('hidden');
+        el.lobbyOverlay.classList.remove('hidden');
+      },
+    });
+
+    await state.clientManager.joinRoom(code, name);
+  } catch (err) {
+    statusEl.textContent = state.uiLang === 'id'
+      ? `Gagal gabung room (${err.message}). Pastikan Kode Room benar.`
+      : `Failed to join room (${err.message}).`;
+  }
+}
+
+function enterWaitingRoom() {
+  el.waitingOverlay.classList.remove('hidden');
+  state.waitSeconds = 0;
+  stopWaitTimer();
+  const timerEl = document.getElementById('wait-timer-text');
+  const updateTxt = () => {
+    timerEl.textContent = state.uiLang === 'id'
+      ? `Menunggu lawan di ruang tunggu (${state.waitSeconds}d)`
+      : `Waiting for opponent in lobby (${state.waitSeconds}s)`;
+  };
+  updateTxt();
+  state.waitTimerInterval = setInterval(() => {
+    state.waitSeconds += 1;
+    updateTxt();
+  }, 1000);
+}
+
+function stopWaitTimer() {
+  if (state.waitTimerInterval) {
+    clearInterval(state.waitTimerInterval);
+    state.waitTimerInterval = null;
+  }
+}
+
+function renderStudentLeaderboard(lb) {
+  const tbody = document.getElementById('student-lb-body');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  lb.forEach((s, idx) => {
+    const tr = document.createElement('tr');
+    const statusLabel = s.status === 'fighting' ? '⚔️' : '⏳';
+    tr.innerHTML = `
+      <td>${idx + 1}</td>
+      <td><strong>${s.name}</strong></td>
+      <td><strong>${s.score}</strong></td>
+      <td>${statusLabel}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function startOnlineMatch(msg) {
+  stopWaitTimer();
+  el.waitingOverlay.classList.add('hidden');
+  el.victoryOverlay.classList.add('hidden');
+  stopMatch();
+  sound.init();
+  sound.playStart();
+
+  state.running = true;
+  state.elapsedSec = 0;
+  state.maxHp = msg.maxHp;
+  state.choicesCount = msg.choicesCount;
+  state.onlineMatch = {
+    matchId: msg.matchId,
+    mySide: msg.yourSide,
+    deck: msg.deck,
+  };
+
+  state.p1 = createPlayerState('p1', msg.p1.name);
+  state.p2 = createPlayerState('p2', msg.p2.name);
+  state.p1.char = FIGHTERS.kazuya;
+  state.p2.char = FIGHTERS.law;
+
+  el.p1.name.textContent = msg.p1.name.toUpperCase();
+  el.p1.sub.textContent = msg.yourSide === 'p1' ? 'YOU' : 'OPPONENT';
+  el.p1.spriteImg.src = FIGHTERS.kazuya.idle;
+
+  el.p2.name.textContent = msg.p2.name.toUpperCase();
+  el.p2.sub.textContent = msg.yourSide === 'p2' ? 'YOU' : 'OPPONENT';
+  el.p2.tagBadge.textContent = 'P2';
+  el.p2.panelLabel.textContent = msg.p2.name.toUpperCase();
+  el.p2.spriteImg.src = FIGHTERS.law.idle;
+
+  el.p1Panel.classList.toggle('is-opponent-panel', msg.yourSide !== 'p1');
+  el.p2Panel.classList.toggle('is-opponent-panel', msg.yourSide !== 'p2');
+
+  el.p1.fighter.classList.remove('is-ko', 'is-dashing', 'is-striking', 'is-hit', 'is-ult-ready');
+  el.p2.fighter.classList.remove('is-ko', 'is-dashing', 'is-striking', 'is-hit', 'is-ult-ready');
+  el.p1.cooldown.classList.add('hidden');
+  el.p2.cooldown.classList.add('hidden');
+
+  updateHud();
+  nextQuestion(msg.yourSide);
+
+  // Opponent side displays waiting-for-action status
+  const oppSide = msg.yourSide === 'p1' ? 'p2' : 'p1';
+  el[oppSide].dirPill.textContent = 'ONLINE';
+  el[oppSide].promptHint.textContent = state.uiLang === 'id' ? 'Lawan sedang menjawab...' : 'Opponent answering...';
+  el[oppSide].word.textContent = msg[oppSide].name;
+  el[oppSide].word.classList.remove('is-sentence');
+  el[oppSide].options.innerHTML = '';
+
+  el.matchTimer.textContent = '00:00';
+  state.timerInterval = setInterval(() => {
+    state.elapsedSec += 1;
+    const mins = String(Math.floor(state.elapsedSec / 60)).padStart(2, '0');
+    const secs = String(state.elapsedSec % 60).padStart(2, '0');
+    el.matchTimer.textContent = `${mins}:${secs}`;
+  }, 1000);
+}
+
+function handleOnlineUpdate(msg) {
+  if (!state.onlineMatch || msg.matchId !== state.onlineMatch.matchId) return;
+  state.p1.hp = msg.p1Hp;
+  state.p2.hp = msg.p2Hp;
+  state[msg.atkSide].ult = msg.mana;
+  state[msg.atkSide].combo = msg.combo;
+
+  if (msg.correct && msg.damage > 0) {
+    if (msg.isUlt) {
+      sound.playUltimate();
+      showUltBanner(msg.atkSide === 'p1' ? I18N[state.uiLang].ultP1Name : I18N[state.uiLang].ultP2Name);
+    } else {
+      sound.playHit(msg.combo);
+    }
+    triggerCombatAnimations(msg.atkSide, msg.defSide, msg.damage, msg.isUlt, msg.combo, msg.speedTag);
+  } else {
+    sound.playWrong();
+  }
+  updateHud();
+}
+
+function handleOnlineEnd(msg) {
+  if (!state.onlineMatch || msg.matchId !== state.onlineMatch.matchId) return;
+  stopMatch();
+  const loserSide = msg.winnerSide === 'p1' ? 'p2' : 'p1';
+  el[loserSide].fighter.classList.add('is-ko');
+  el.p1Panel.classList.remove('is-opponent-panel');
+  el.p2Panel.classList.remove('is-opponent-panel');
+
+  sound.playKO();
+  setTimeout(() => sound.playVictory(), 450);
+
+  const iWon = msg.winnerSide === state.onlineMatch.mySide;
+  document.getElementById('winner-name').textContent = iWon
+    ? `${msg.winnerName} (+${msg.pointsEarned} POIN!)`
+    : `${msg.winnerName} WINS (+${msg.pointsEarned} PTS)`;
+
+  document.getElementById('btn-rematch').textContent = I18N[state.uiLang].findNextOpponent;
+  setTimeout(() => {
+    el.victoryOverlay.classList.remove('hidden');
+  }, 750);
+}

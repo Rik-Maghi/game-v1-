@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WORD FIGHT ARENA — Duel Kosakata ID & EN</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- TOP HUD -->
+    <header class="top-hud">
+      <!-- P1 Health & Identity -->
+      <div class="hud-player hud-p1">
+        <div class="hud-meta">
+          <div class="hud-title-group">
+            <span class="player-tag p1-tag">P1</span>
+            <span class="fighter-name" id="p1-name">ASTRA</span>
+            <span class="fighter-subtitle" id="p1-sub">THE ASTRAL BLADE</span>
+          </div>
+          <div class="hp-readout" id="p1-hp-text">1000 / 1000</div>
+        </div>
+        <div class="hp-bar-outer hp-p1-outer">
+          <div class="hp-bar-trail" id="p1-hp-trail" style="width: 100%"></div>
+          <div class="hp-bar-fill hp-p1-fill" id="p1-hp-fill" style="width: 100%"></div>
+        </div>
+        <div class="mana-row">
+          <div class="mana-bar-outer mana-p1-outer">
+            <div class="mana-bar-fill mana-p1-fill" id="p1-mana-fill" style="width: 0%"></div>
+          </div>
+          <span class="mana-readout" id="p1-mana-text">MANA 0/100</span>
+        </div>
+      </div>
+
+      <!-- Center VS & Controls -->
+      <div class="hud-center">
+        <div class="hud-controls">
+          <button class="icon-btn" id="btn-lang-toggle" title="Switch UI Language">
+            <span id="ui-lang-badge">ID / EN</span>
+          </button>
+          <button class="icon-btn" id="btn-mute" title="Toggle Sound">🔊</button>
+          <button class="icon-btn" id="btn-menu" title="Main Menu">☰</button>
+        </div>
+        <div class="vs-badge">VS</div>
+        <div class="match-timer" id="match-timer">00:00</div>
+      </div>
+
+      <!-- P2 Health & Identity -->
+      <div class="hud-player hud-p2">
+        <div class="hud-meta hud-meta-right">
+          <div class="hp-readout" id="p2-hp-text">1000 / 1000</div>
+          <div class="hud-title-group hud-title-right">
+            <span class="fighter-subtitle" id="p2-sub">TEMPEST STRIKER</span>
+            <span class="fighter-name" id="p2-name">GALE</span>
+            <span class="player-tag p2-tag" id="p2-tag-badge">P2</span>
+          </div>
+        </div>
+        <div class="hp-bar-outer hp-p2-outer">
+          <div class="hp-bar-trail" id="p2-hp-trail" style="width: 100%"></div>
+          <div class="hp-bar-fill hp-p2-fill" id="p2-hp-fill" style="width: 100%"></div>
+        </div>
+        <div class="mana-row mana-row-right">
+          <span class="mana-readout" id="p2-mana-text">MANA 0/100</span>
+          <div class="mana-bar-outer mana-p2-outer">
+            <div class="mana-bar-fill mana-p2-fill" id="p2-mana-fill" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- MIDDLE BATTLE ARENA -->
+    <main class="battle-arena" id="battle-arena">
+      <div class="arena-grid"></div>
+      <div class="arena-watermark">
+        <span class="wm-word">WORD</span>
+        <span class="wm-fight">FIGHT</span>
+      </div>
+
+      <!-- Ultimate Banner -->
+      <div class="ult-banner hidden" id="ult-banner">
+        <span id="ult-banner-text">TEMPEST DAWN!</span>
+      </div>
+
+      <!-- P1 Fighter -->
+      <div class="fighter-slot fighter-p1" id="fighter-p1">
+        <div class="combo-badge hidden" id="p1-combo-badge">2 HIT</div>
+        <div class="fighter-sprite" id="p1-sprite">
+          <img id="p1-sprite-img" class="char-gif" src="assets/kazuya_idle.gif" alt="P1 Fighter" />
+        </div>
+      </div>
+
+      <!-- Center Clash Effects Layer -->
+      <div class="fx-layer" id="fx-layer"></div>
+
+      <!-- P2 Fighter -->
+      <div class="fighter-slot fighter-p2" id="fighter-p2">
+        <div class="combo-badge combo-p2 hidden" id="p2-combo-badge">2 HIT</div>
+        <div class="fighter-sprite" id="p2-sprite">
+          <img id="p2-sprite-img" class="char-gif char-flipped" src="assets/law_idle.gif" alt="P2 Fighter" />
+        </div>
+      </div>
+    </main>
+
+    <!-- BOTTOM SPLIT-SCREEN QUIZ DECK -->
+    <section class="quiz-deck">
+      <!-- P1 Panel -->
+      <div class="quiz-panel quiz-p1" id="p1-panel">
+        <div class="quiz-panel-header">
+          <div class="quiz-player-pill p1-pill">
+            <span>P1</span>
+            <span class="dir-pill" id="p1-dir-pill">EN → ID</span>
+          </div>
+          <div class="ult-meter-wrap">
+            <span class="ult-label" id="p1-ult-label">ULT 0%</span>
+            <div class="ult-bar-bg">
+              <div class="ult-bar-fill ult-p1" id="p1-ult-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompt-word-box">
+          <div class="prompt-hint" id="p1-prompt-hint">Pilih arti kata ini:</div>
+          <div class="prompt-word" id="p1-word">always</div>
+        </div>
+
+        <div class="options-grid" id="p1-options">
+          <!-- Dynamically populated -->
+        </div>
+
+        <div class="cooldown-overlay hidden" id="p1-cooldown">
+          <span id="p1-cooldown-text">STUNNED!</span>
+        </div>
+      </div>
+
+      <!-- P2 Panel -->
+      <div class="quiz-panel quiz-p2" id="p2-panel">
+        <div class="quiz-panel-header">
+          <div class="quiz-player-pill p2-pill">
+            <span id="p2-panel-label">P2</span>
+            <span class="dir-pill" id="p2-dir-pill">EN → ID</span>
+          </div>
+          <div class="ult-meter-wrap">
+            <span class="ult-label" id="p2-ult-label">ULT 0%</span>
+            <div class="ult-bar-bg">
+              <div class="ult-bar-fill ult-p2" id="p2-ult-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="prompt-word-box">
+          <div class="prompt-hint" id="p2-prompt-hint">Pilih arti kata ini:</div>
+          <div class="prompt-word" id="p2-word">hurt</div>
+        </div>
+
+        <div class="options-grid" id="p2-options">
+          <!-- Dynamically populated -->
+        </div>
+
+        <div class="cooldown-overlay hidden" id="p2-cooldown">
+          <span id="p2-cooldown-text">STUNNED!</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOBBY / SETUP MODAL -->
+    <div class="overlay-backdrop" id="lobby-overlay">
+      <div class="modal-card lobby-card">
+        <div class="modal-top-bar">
+          <div class="brand-title">
+            <span class="brand-word">WORD</span>
+            <span class="brand-fight">FIGHT</span>
+            <span class="brand-sub">ARENA</span>
+          </div>
+          <div class="lang-switch-group">
+            <button class="seg-btn active" data-uilang="id" id="lobby-lang-id">🇮🇩 Indonesia</button>
+            <button class="seg-btn" data-uilang="en" id="lobby-lang-en">🇬🇧 English</button>
+          </div>
+        </div>
+
+        <p class="lobby-desc" id="lobby-desc">
+          Duel kosakata layar belah ala game fighting! Jawab cepat untuk menyerang, bangun kombo, dan lepaskan Ultimate.
+        </p>
+
+        <div class="settings-grid">
+          <div class="setting-group">
+            <label id="lbl-mode">Mode Permainan</label>
+            <div class="seg-row" id="seg-mode">
+              <button class="seg-btn active" data-val="2p" id="mode-2p">2P Duel (Layar Belah)</button>
+              <button class="seg-btn" data-val="ai" id="mode-ai">1P vs AI Bot</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label id="lbl-direction">Arah Kosakata</label>
+            <div class="seg-row" id="seg-dir">
+              <button class="seg-btn active" data-val="en-id">EN → ID</button>
+              <button class="seg-btn" data-val="id-en">ID → EN</button>
+              <button class="seg-btn" data-val="mixed" id="dir-mixed">Campuran</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label id="lbl-choices">Jumlah Pilihan</label>
+            <div class="seg-row" id="seg-choices">
+              <button class="seg-btn active" data-val="2" id="choice-2">2 Pilihan (Cepat)</button>
+              <button class="seg-btn" data-val="4" id="choice-4">4 Pilihan (Tantangan)</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label id="lbl-category">Kategori Kata</label>
+            <select id="select-category" class="styled-select"></select>
+          </div>
+
+          <div class="setting-group" id="ai-speed-group" style="display: none;">
+            <label id="lbl-aispeed">Kecepatan AI Bot</label>
+            <div class="seg-row" id="seg-aispeed">
+              <button class="seg-btn" data-val="easy" id="ai-easy">Santai</button>
+              <button class="seg-btn active" data-val="normal" id="ai-normal">Normal</button>
+              <button class="seg-btn" data-val="hard" id="ai-hard">Cepat</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label id="lbl-hp">HP Awal</label>
+            <div class="seg-row" id="seg-hp">
+              <button class="seg-btn active" data-val="1000">1000</button>
+              <button class="seg-btn" data-val="1500">1500</button>
+              <button class="seg-btn" data-val="2000">2000</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-hint" id="controls-hint">
+          <span><strong>Touch / Klik:</strong> Tap langsung sisi P1 & P2</span>
+          <span><strong>Keyboard P1:</strong> A / S (atau A S D F)</span>
+          <span><strong>Keyboard P2:</strong> K / L (atau J K L ;)</span>
+        </div>
+
+        <button class="start-btn" id="btn-start-match">MULAI PERTARUNGAN!</button>
+      </div>
+    </div>
+
+    <!-- VICTORY / K.O. OVERLAY -->
+    <div class="overlay-backdrop hidden" id="victory-overlay">
+      <div class="modal-card victory-card">
+        <div class="ko-stamp" id="ko-stamp">K.O.!</div>
+        <div class="victory-label" id="victory-label">VICTORY</div>
+        <div class="winner-name" id="winner-name">P1 / ASTRA</div>
+
+        <div class="stats-compare">
+          <div class="stat-col stat-p1">
+            <div class="stat-head" id="stat-p1-head">P1 · KAZUYA</div>
+            <div class="stat-row"><span id="lbl-acc-1">Akurasi</span>: <strong id="stat-p1-acc">100%</strong></div>
+            <div class="stat-row"><span id="lbl-combo-1">Kombo Maks</span>: <strong id="stat-p1-combo">0</strong></div>
+            <div class="stat-row"><span id="lbl-hits-1">Serangan</span>: <strong id="stat-p1-hits">0</strong></div>
+          </div>
+          <div class="stat-col stat-p2">
+            <div class="stat-head" id="stat-p2-head">P2 · GALE</div>
+            <div class="stat-row"><span id="lbl-acc-2">Akurasi</span>: <strong id="stat-p2-acc">100%</strong></div>
+            <div class="stat-row"><span id="lbl-combo-2">Kombo Maks</span>: <strong id="stat-p2-combo">0</strong></div>
+            <div class="stat-row"><span id="lbl-hits-2">Serangan</span>: <strong id="stat-p2-hits">0</strong></div>
+          </div>
+        </div>
+
+        <div class="victory-actions">
+          <button class="start-btn" id="btn-rematch">MAIN LAGI</button>
+          <button class="secondary-btn" id="btn-back-lobby">PENGATURAN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>

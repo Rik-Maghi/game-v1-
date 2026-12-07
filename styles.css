@@ -1148,6 +1148,46 @@ html, body {
   pointer-events: none;
 }
 
+.bot-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.bot-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.bot-config-row {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bot-row-label {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--p2-color);
+}
+
+.host-add-bot-bar {
+  display: grid;
+  grid-template-columns: 110px 130px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
 @media (max-width: 768px) {
   .top-hud { padding: 8px 12px; gap: 8px; }
   .fighter-subtitle { display: none; }

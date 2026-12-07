@@ -42,15 +42,14 @@ export class HostRoomManager {
     this.onError = onError || (() => {});
   }
 
-  async createRoom({ deck, maxHp, choicesCount, botCount = 0, botSpeed = 'normal' }) {
+  async createRoom({ deck, maxHp, choicesCount, bots = [] }) {
     await ensurePeerJs();
     this.destroy();
 
     this.deck = deck;
     this.maxHp = maxHp;
     this.choicesCount = choicesCount;
-    this.botCount = Number(botCount) || 0;
-    this.botSpeed = botSpeed;
+    this.botCounter = 0;
     this.roomCode = generateRoomCode();
     const peerId = `wfa-room-${this.roomCode}`;
 
@@ -59,22 +58,7 @@ export class HostRoomManager {
 
       this.peer.on('open', () => {
         this.roomActive = true;
-        for (let i = 1; i <= this.botCount; i++) {
-          const botId = `bot-arena-${i}`;
-          this.students.set(botId, {
-            id: botId,
-            name: this.botCount === 1 ? '🤖 AI BOT' : `🤖 AI BOT ${i}`,
-            isBot: true,
-            conn: null,
-            score: 0,
-            wins: 0,
-            matches: 0,
-            status: 'waiting',
-            waitStartedAt: Date.now(),
-            lastOpponentId: null,
-            matchId: null,
-          });
-        }
+        bots.forEach((b) => this._registerBot(b));
         this.startMatchmakingLoop();
         this.emitState();
         resolve(this.roomCode);
@@ -87,6 +71,50 @@ export class HostRoomManager {
         reject(err);
       });
     });
+  }
+
+  _registerBot({ hp, speed }) {
+    this.botCounter = (this.botCounter || 0) + 1;
+    const idx = this.botCounter;
+    const botId = `bot-arena-${idx}-${Date.now().toString(36).slice(-3)}`;
+    const botHp = Math.max(100, Number(hp) || this.maxHp);
+    const botSpeed = ['easy', 'normal', 'hard'].includes(speed) ? speed : 'normal';
+
+    this.students.set(botId, {
+      id: botId,
+      name: `🤖 AI BOT ${idx}`,
+      isBot: true,
+      botHp,
+      botSpeed,
+      conn: null,
+      score: 0,
+      wins: 0,
+      matches: 0,
+      status: 'waiting',
+      waitStartedAt: Date.now(),
+      lastOpponentId: null,
+      matchId: null,
+    });
+    return botId;
+  }
+
+  addBot({ hp, speed }) {
+    if (!this.roomActive) return null;
+    const id = this._registerBot({ hp, speed });
+    this.broadcastLeaderboard();
+    this.emitState();
+    return id;
+  }
+
+  removeBot(botId) {
+    const s = this.students.get(botId);
+    if (!s || !s.isBot) return;
+    if (s.matchId) {
+      this.handleDisconnectForfeit(botId, s.matchId);
+    }
+    this.students.delete(botId);
+    this.broadcastLeaderboard();
+    this.emitState();
   }
 
   handleStudentConnection(conn) {
@@ -200,12 +228,17 @@ export class HostRoomManager {
     p1.matchId = matchId;
     p2.matchId = matchId;
 
+    const p1MaxHp = p1.isBot ? p1.botHp : this.maxHp;
+    const p2MaxHp = p2.isBot ? p2.botHp : this.maxHp;
+
     const match = {
       id: matchId,
       p1Id: p1.id,
       p2Id: p2.id,
-      p1Hp: this.maxHp,
-      p2Hp: this.maxHp,
+      p1Hp: p1MaxHp,
+      p2Hp: p2MaxHp,
+      p1MaxHp,
+      p2MaxHp,
       maxHp: this.maxHp,
       finished: false,
     };
@@ -215,6 +248,8 @@ export class HostRoomManager {
       type: 'MATCH_START',
       matchId,
       maxHp: this.maxHp,
+      p1MaxHp,
+      p2MaxHp,
       choicesCount: this.choicesCount,
       deck: this.deck,
       p1: { id: p1.id, name: p1.name },
@@ -224,29 +259,30 @@ export class HostRoomManager {
     if (!p1.isBot && p1.conn) p1.conn.send({ ...payloadBase, yourSide: 'p1' });
     if (!p2.isBot && p2.conn) p2.conn.send({ ...payloadBase, yourSide: 'p2' });
 
-    if (p1.isBot) this.scheduleBotTurn(match, p1.id, 'p1');
-    if (p2.isBot) this.scheduleBotTurn(match, p2.id, 'p2');
+    if (p1.isBot) this.scheduleBotTurn(match, p1, 'p1');
+    if (p2.isBot) this.scheduleBotTurn(match, p2, 'p2');
 
     this.emitState();
   }
 
-  scheduleBotTurn(match, botId, botSide) {
+  scheduleBotTurn(match, bot, botSide) {
     if (!this.roomActive || match.finished) return;
+    const speed = bot.botSpeed || 'normal';
     const speedRanges = {
       easy: [2100, 3200],
       normal: [1300, 2200],
       hard: [800, 1450],
     };
-    const [minMs, maxMs] = speedRanges[this.botSpeed] || speedRanges.normal;
+    const [minMs, maxMs] = speedRanges[speed] || speedRanges.normal;
     const delay = minMs + Math.random() * (maxMs - minMs);
 
     match._botTimer = setTimeout(() => {
       if (!this.roomActive || match.finished) return;
-      const acc = this.botSpeed === 'hard' ? 0.9 : this.botSpeed === 'normal' ? 0.8 : 0.7;
+      const acc = speed === 'hard' ? 0.9 : speed === 'normal' ? 0.8 : 0.7;
       const isCorrect = Math.random() < acc;
-      const dmg = isCorrect ? (this.botSpeed === 'hard' ? 125 : this.botSpeed === 'normal' ? 105 : 85) : 0;
+      const dmg = isCorrect ? (speed === 'hard' ? 125 : speed === 'normal' ? 105 : 85) : 0;
 
-      this.handleMatchAction(botId, {
+      this.handleMatchAction(bot.id, {
         matchId: match.id,
         correct: isCorrect,
         damage: dmg,
@@ -257,7 +293,7 @@ export class HostRoomManager {
       });
 
       if (!match.finished) {
-        this.scheduleBotTurn(match, botId, botSide);
+        this.scheduleBotTurn(match, bot, botSide);
       }
     }, delay);
   }
@@ -320,9 +356,10 @@ export class HostRoomManager {
     const winner = winnerSide === 'p1' ? p1 : p2;
     const loser = winnerSide === 'p1' ? p2 : p1;
     const winnerHp = winnerSide === 'p1' ? match.p1Hp : match.p2Hp;
+    const winnerMaxHp = winnerSide === 'p1' ? (match.p1MaxHp || match.maxHp) : (match.p2MaxHp || match.maxHp);
 
     // HP-based scoring: full HP = 10 points, proportional down to min 1 point on win
-    const pointsEarned = Math.max(1, Math.round((winnerHp / match.maxHp) * 10));
+    const pointsEarned = Math.max(1, Math.round((winnerHp / winnerMaxHp) * 10));
 
     if (winner) {
       winner.score += pointsEarned;
@@ -369,6 +406,9 @@ export class HostRoomManager {
       .map((s) => ({
         id: s.id,
         name: s.name,
+        isBot: Boolean(s.isBot),
+        botHp: s.botHp,
+        botSpeed: s.botSpeed,
         score: s.score,
         wins: s.wins,
         matches: s.matches,

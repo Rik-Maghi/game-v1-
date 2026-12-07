@@ -237,15 +237,14 @@
             </div>
           </div>
 
-          <!-- Host Bot Count (Lecturer Mode Only) -->
-          <div class="setting-group hidden" id="host-bot-setup">
-            <label id="lbl-host-bot">Jumlah AI Bot di Room</label>
-            <div class="seg-row" id="seg-host-bot">
-              <button class="seg-btn active" data-val="0">0</button>
-              <button class="seg-btn" data-val="1">1</button>
-              <button class="seg-btn" data-val="2">2</button>
-              <button class="seg-btn" data-val="3">3</button>
-              <button class="seg-btn" data-val="5">5</button>
+          <!-- Host Bot Roster Builder (Lecturer Mode Only) -->
+          <div class="setting-group full-width hidden" id="host-bot-setup">
+            <div class="bot-header-row">
+              <label id="lbl-host-bot">Daftar AI Bot di Room (0 Bot)</label>
+              <button type="button" class="secondary-btn small-btn" id="btn-add-bot">+ Tambah Bot</button>
+            </div>
+            <div class="bot-config-list" id="bot-config-list">
+              <!-- Bot rows rendered dynamically -->
             </div>
           </div>
 
@@ -331,6 +330,15 @@
             <button class="secondary-btn small-btn" id="btn-copy-code">Salin Kode</button>
             <button class="secondary-btn small-btn danger-btn" id="btn-close-room">Tutup Room</button>
           </div>
+        </div>
+        <div class="host-add-bot-bar">
+          <input type="number" id="live-bot-hp" class="styled-input" value="1000" min="100" max="5000" step="100" title="HP Bot" />
+          <select id="live-bot-speed" class="styled-select">
+            <option value="easy">Santai</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Cepat</option>
+          </select>
+          <button type="button" class="secondary-btn small-btn" id="btn-live-add-bot">+ Tambah Bot ke Room</button>
         </div>
         <div class="leaderboard-wrap">
           <table class="lb-table">

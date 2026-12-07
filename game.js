@@ -139,7 +139,7 @@ const state = {
   p1: null,
   p2: null,
   customDeck: null,
-  hostBotCount: 0,
+  botConfigs: [], // [{ hp, speed }]
   onlineMatch: null, // { matchId, mySide, deck }
   hostManager: null,
   clientManager: null,
@@ -336,7 +336,7 @@ function bindLobbyControls() {
   bindSegmented('seg-mode', (val) => {
     state.mode = val;
     const isLocalOrAi = val === '2p' || val === 'ai';
-    el.aiSpeedGroup.style.display = (val === 'ai' || (val === 'host' && state.hostBotCount > 0)) ? 'flex' : 'none';
+    el.aiSpeedGroup.style.display = val === 'ai' ? 'flex' : 'none';
     el.localDirGroup.style.display = isLocalOrAi ? 'flex' : 'none';
     el.localCatGroup.style.display = isLocalOrAi ? 'flex' : 'none';
     el.choicesGroup.style.display = val === 'join' ? 'none' : 'flex';
@@ -347,11 +347,16 @@ function bindLobbyControls() {
     updateStartButtonLabel();
   });
 
-  bindSegmented('seg-host-bot', (val) => {
-    state.hostBotCount = Number(val) || 0;
-    if (state.mode === 'host') {
-      el.aiSpeedGroup.style.display = state.hostBotCount > 0 ? 'flex' : 'none';
-    }
+  document.getElementById('btn-add-bot').addEventListener('click', () => {
+    state.botConfigs.push({ hp: state.maxHp, speed: 'normal' });
+    renderBotConfigList();
+  });
+
+  document.getElementById('btn-live-add-bot').addEventListener('click', () => {
+    if (!state.hostManager) return;
+    const hp = Number(document.getElementById('live-bot-hp').value) || state.maxHp;
+    const speed = document.getElementById('live-bot-speed').value || 'normal';
+    state.hostManager.addBot({ hp, speed });
   });
 
   bindSegmented('seg-dir', (val) => {
@@ -873,9 +878,10 @@ function updateHud() {
   ['p1', 'p2'].forEach((k) => {
     const p = state[k];
     const dom = el[k];
-    const pct = Math.max(0, (p.hp / state.maxHp) * 100);
+    const pMaxHp = p.maxHp || state.maxHp;
+    const pct = Math.max(0, (p.hp / pMaxHp) * 100);
 
-    dom.hpText.textContent = `${p.hp} / ${state.maxHp}`;
+    dom.hpText.textContent = `${p.hp} / ${pMaxHp}`;
     dom.hpFill.style.width = `${pct}%`;
     dom.hpTrail.style.width = `${pct}%`;
 
@@ -1038,10 +1044,10 @@ async function startLecturerRoom() {
       deck,
       maxHp: state.maxHp,
       choicesCount: state.choicesCount,
-      botCount: state.hostBotCount,
-      botSpeed: state.aiSpeed,
+      bots: state.botConfigs,
     });
 
+    document.getElementById('live-bot-hp').value = state.maxHp;
     document.getElementById('host-room-code').textContent = code;
     el.lobbyOverlay.classList.add('hidden');
     el.hostDashboardOverlay.classList.remove('hidden');
@@ -1050,11 +1056,60 @@ async function startLecturerRoom() {
   }
 }
 
+function renderBotConfigList() {
+  const listEl = document.getElementById('bot-config-list');
+  const lblEl = document.getElementById('lbl-host-bot');
+  const t = I18N[state.uiLang];
+
+  lblEl.textContent = state.uiLang === 'id'
+    ? `Daftar AI Bot di Room (${state.botConfigs.length} Bot)`
+    : `Room AI Bots (${state.botConfigs.length} Bots)`;
+
+  listEl.innerHTML = '';
+  state.botConfigs.forEach((bot, idx) => {
+    const row = document.createElement('div');
+    row.className = 'bot-config-row';
+    row.innerHTML = `
+      <span class="bot-row-label">🤖 Bot #${idx + 1}</span>
+      <input type="number" class="styled-input" value="${bot.hp}" min="100" max="5000" step="100" title="HP Bot" />
+      <select class="styled-select">
+        <option value="easy" ${bot.speed === 'easy' ? 'selected' : ''}>${t.aiEasy}</option>
+        <option value="normal" ${bot.speed === 'normal' ? 'selected' : ''}>${t.aiNormal}</option>
+        <option value="hard" ${bot.speed === 'hard' ? 'selected' : ''}>${t.aiHard}</option>
+      </select>
+      <button type="button" class="secondary-btn small-btn danger-btn">✕</button>
+    `;
+
+    const hpInput = row.querySelector('input');
+    const speedSelect = row.querySelector('select');
+    const removeBtn = row.querySelector('button');
+
+    hpInput.addEventListener('change', (e) => {
+      state.botConfigs[idx].hp = Math.max(100, Number(e.target.value) || state.maxHp);
+    });
+    speedSelect.addEventListener('change', (e) => {
+      state.botConfigs[idx].speed = e.target.value;
+    });
+    removeBtn.addEventListener('click', () => {
+      state.botConfigs.splice(idx, 1);
+      renderBotConfigList();
+    });
+
+    listEl.appendChild(row);
+  });
+}
+
 function renderHostDashboard(info) {
   document.getElementById('host-room-code').textContent = info.roomCode || '-----';
   document.getElementById('host-matches-badge').textContent = state.uiLang === 'id'
     ? `${info.activeMatches} Pertandingan Aktif`
     : `${info.activeMatches} Active Matches`;
+
+  const speedLabels = {
+    easy: I18N[state.uiLang].aiEasy,
+    normal: I18N[state.uiLang].aiNormal,
+    hard: I18N[state.uiLang].aiHard,
+  };
 
   const tbody = document.getElementById('host-lb-body');
   tbody.innerHTML = '';
@@ -1063,13 +1118,19 @@ function renderHostDashboard(info) {
     const statusLabel = s.status === 'fighting'
       ? (state.uiLang === 'id' ? '⚔️ Bertanding' : '⚔️ Fighting')
       : (state.uiLang === 'id' ? '⏳ Menunggu' : '⏳ Waiting');
+    const botMeta = s.isBot ? ` <small style="color:var(--text-muted)">(HP ${s.botHp} · ${speedLabels[s.botSpeed] || s.botSpeed})</small>` : '';
+    const removeHtml = s.isBot ? ` <button type="button" class="secondary-btn small-btn danger-btn" data-remove-bot="${s.id}" style="padding:2px 6px;margin-left:6px;">✕</button>` : '';
     tr.innerHTML = `
       <td>${idx + 1}</td>
-      <td><strong>${s.name}</strong></td>
+      <td><strong>${s.name}</strong>${botMeta}${removeHtml}</td>
       <td><strong>${s.score}</strong></td>
       <td>${s.wins}/${s.matches}</td>
       <td>${statusLabel}</td>
     `;
+    const rmBtn = tr.querySelector('[data-remove-bot]');
+    if (rmBtn) {
+      rmBtn.addEventListener('click', () => state.hostManager?.removeBot(s.id));
+    }
     tbody.appendChild(tr);
   });
 }
@@ -1179,6 +1240,10 @@ function startOnlineMatch(msg) {
 
   state.p1 = createPlayerState('p1', msg.p1.name);
   state.p2 = createPlayerState('p2', msg.p2.name);
+  state.p1.maxHp = msg.p1MaxHp || msg.maxHp;
+  state.p2.maxHp = msg.p2MaxHp || msg.maxHp;
+  state.p1.hp = state.p1.maxHp;
+  state.p2.hp = state.p2.maxHp;
   state.p1.char = FIGHTERS.kazuya;
   state.p2.char = FIGHTERS.law;
 

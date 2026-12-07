@@ -2,7 +2,7 @@
 
 Interactive split-screen vocabulary & lecture-slide fighting game in **Bahasa Indonesia** and **English**. Supports **2P Local Duel**, **1P vs AI Bot**, **PDF Slide Quiz Generation**, and **Lecturer Classroom Rooms** with live matchmaking and HP-based scoring.
 
-**Live Demo:** `https://rik-maghi.github.io/game-v1-/` *(after enabling GitHub Pages)*
+**Live Demo:** https://word-fight-arena-v1.vercel.app/
 
 ---
 

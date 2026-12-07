@@ -139,7 +139,7 @@ const state = {
   p1: null,
   p2: null,
   customDeck: null,
-  hostBotEnabled: false,
+  hostBotCount: 0,
   onlineMatch: null, // { matchId, mySide, deck }
   hostManager: null,
   clientManager: null,
@@ -336,7 +336,7 @@ function bindLobbyControls() {
   bindSegmented('seg-mode', (val) => {
     state.mode = val;
     const isLocalOrAi = val === '2p' || val === 'ai';
-    el.aiSpeedGroup.style.display = (val === 'ai' || (val === 'host' && state.hostBotEnabled)) ? 'flex' : 'none';
+    el.aiSpeedGroup.style.display = (val === 'ai' || (val === 'host' && state.hostBotCount > 0)) ? 'flex' : 'none';
     el.localDirGroup.style.display = isLocalOrAi ? 'flex' : 'none';
     el.localCatGroup.style.display = isLocalOrAi ? 'flex' : 'none';
     el.choicesGroup.style.display = val === 'join' ? 'none' : 'flex';
@@ -348,9 +348,9 @@ function bindLobbyControls() {
   });
 
   bindSegmented('seg-host-bot', (val) => {
-    state.hostBotEnabled = val === 'on';
+    state.hostBotCount = Number(val) || 0;
     if (state.mode === 'host') {
-      el.aiSpeedGroup.style.display = state.hostBotEnabled ? 'flex' : 'none';
+      el.aiSpeedGroup.style.display = state.hostBotCount > 0 ? 'flex' : 'none';
     }
   });
 
@@ -1038,7 +1038,7 @@ async function startLecturerRoom() {
       deck,
       maxHp: state.maxHp,
       choicesCount: state.choicesCount,
-      enableBot: state.hostBotEnabled,
+      botCount: state.hostBotCount,
       botSpeed: state.aiSpeed,
     });
 

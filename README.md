@@ -1,14 +1,17 @@
-# Word Fight Arena
+# Word Fight Arena (v1 — Classroom & Quiz Edition)
 
-Interactive split-screen vocabulary fighting game in **Bahasa Indonesia** and **English**. Two players (or 1 Player vs AI Bot) race to translate words — answer fast and accurately to dash, strike, build combos, charge your Mana bar, and unleash your Ultimate!
+Interactive split-screen vocabulary & lecture-slide fighting game in **Bahasa Indonesia** and **English**. Supports **2P Local Duel**, **1P vs AI Bot**, **PDF Slide Quiz Generation**, and **Lecturer Classroom Rooms** with live matchmaking and HP-based scoring.
 
-**Live Demo:** `https://rik-maghi.github.io/game/` *(after enabling GitHub Pages)*
+**Live Demo:** `https://rik-maghi.github.io/game-v1-/` *(after enabling GitHub Pages)*
 
 ---
 
 ## Features
 
-- **2-Player Split-Screen Duel & 1P vs AI Mode**: Supports simultaneous multi-touch for smartboards/tablets as well as keyboard controls.
+- **4 Game Modes**:
+  - **2P Local & 1P vs AI Bot**: Practice vocabulary or uploaded PDF presentation slides together or solo.
+  - **Lecturer (Host Room)**: Create a 5-character Room Code, upload PDF slides (Gemini API BYOK or offline keyword fallback), configure starting HP (`500–2000`), and add **0–5 AI Bots** with adjustable difficulty (`Chill`, `Normal`, `Fast`).
+  - **Student (Join Room)**: Join with Room Code, fight classmates or room bots in real-time 1v1 duels, earn **1–10 points per win** based on remaining HP, and return to the waiting room with a **10-second anti-rematch cooldown**.
 - **Bilingual Support (ID & EN)**:
   - Instant UI language switch (`Bahasa Indonesia` / `English`).
   - Quiz directions: `EN → ID`, `ID → EN`, or `Mixed`.

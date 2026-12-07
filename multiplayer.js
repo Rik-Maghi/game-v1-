@@ -42,14 +42,14 @@ export class HostRoomManager {
     this.onError = onError || (() => {});
   }
 
-  async createRoom({ deck, maxHp, choicesCount, enableBot = false, botSpeed = 'normal' }) {
+  async createRoom({ deck, maxHp, choicesCount, botCount = 0, botSpeed = 'normal' }) {
     await ensurePeerJs();
     this.destroy();
 
     this.deck = deck;
     this.maxHp = maxHp;
     this.choicesCount = choicesCount;
-    this.enableBot = enableBot;
+    this.botCount = Number(botCount) || 0;
     this.botSpeed = botSpeed;
     this.roomCode = generateRoomCode();
     const peerId = `wfa-room-${this.roomCode}`;
@@ -59,10 +59,11 @@ export class HostRoomManager {
 
       this.peer.on('open', () => {
         this.roomActive = true;
-        if (this.enableBot) {
-          this.students.set('bot-arena-1', {
-            id: 'bot-arena-1',
-            name: '🤖 AI BOT',
+        for (let i = 1; i <= this.botCount; i++) {
+          const botId = `bot-arena-${i}`;
+          this.students.set(botId, {
+            id: botId,
+            name: this.botCount === 1 ? '🤖 AI BOT' : `🤖 AI BOT ${i}`,
             isBot: true,
             conn: null,
             score: 0,
@@ -165,6 +166,8 @@ export class HostRoomManager {
       for (let j = i + 1; j < waiting.length; j++) {
         const b = waiting[j];
         if (paired.has(b.id)) continue;
+        // Bots should only fight human students, never each other
+        if (a.isBot && b.isBot) continue;
 
         const isRecentRematch = a.lastOpponentId === b.id || b.lastOpponentId === a.id;
         if (!isRecentRematch) {

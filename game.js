@@ -139,6 +139,7 @@ const state = {
   p1: null,
   p2: null,
   customDeck: null,
+  hostBotEnabled: false,
   onlineMatch: null, // { matchId, mySide, deck }
   hostManager: null,
   clientManager: null,
@@ -175,7 +176,8 @@ const el = {
   localCatGroup: document.getElementById('local-cat-group'),
   choicesGroup: document.getElementById('choices-group'),
   hpGroup: document.getElementById('hp-group'),
-  lecturerSetup: document.getElementById('lecturer-setup'),
+  pdfDeckSetup: document.getElementById('pdf-deck-setup'),
+  hostBotSetup: document.getElementById('host-bot-setup'),
   studentSetup: document.getElementById('student-setup'),
   p1Panel: document.getElementById('p1-panel'),
   p2Panel: document.getElementById('p2-panel'),
@@ -334,14 +336,22 @@ function bindLobbyControls() {
   bindSegmented('seg-mode', (val) => {
     state.mode = val;
     const isLocalOrAi = val === '2p' || val === 'ai';
-    el.aiSpeedGroup.style.display = val === 'ai' ? 'flex' : 'none';
+    el.aiSpeedGroup.style.display = (val === 'ai' || (val === 'host' && state.hostBotEnabled)) ? 'flex' : 'none';
     el.localDirGroup.style.display = isLocalOrAi ? 'flex' : 'none';
     el.localCatGroup.style.display = isLocalOrAi ? 'flex' : 'none';
     el.choicesGroup.style.display = val === 'join' ? 'none' : 'flex';
     el.hpGroup.style.display = val === 'join' ? 'none' : 'flex';
-    el.lecturerSetup.classList.toggle('hidden', val !== 'host');
+    el.pdfDeckSetup.classList.toggle('hidden', val === 'join');
+    el.hostBotSetup.classList.toggle('hidden', val !== 'host');
     el.studentSetup.classList.toggle('hidden', val !== 'join');
     updateStartButtonLabel();
+  });
+
+  bindSegmented('seg-host-bot', (val) => {
+    state.hostBotEnabled = val === 'on';
+    if (state.mode === 'host') {
+      el.aiSpeedGroup.style.display = state.hostBotEnabled ? 'flex' : 'none';
+    }
   });
 
   bindSegmented('seg-dir', (val) => {
@@ -404,6 +414,14 @@ function bindLobbyControls() {
     } catch (err) {
       statusEl.textContent = `Error: ${err.message}`;
     }
+  });
+
+  document.getElementById('btn-reset-deck').addEventListener('click', () => {
+    state.customDeck = null;
+    document.getElementById('pdf-file-input').value = '';
+    document.getElementById('deck-status').textContent = state.uiLang === 'id'
+      ? 'Kembali menggunakan bank kosakata bawaan.'
+      : 'Switched back to built-in vocabulary deck.';
   });
 
   document.getElementById('btn-start-match').addEventListener('click', () => {
@@ -553,8 +571,8 @@ function getFilteredPool() {
 function nextQuestion(playerKey) {
   if (!state.running) return;
 
-  // Custom PDF / Room Deck
-  const activeDeck = state.onlineMatch?.deck || null;
+  // Custom PDF / Room Deck (works for Online Room, 2P Lokal, and 1P vs AI)
+  const activeDeck = state.onlineMatch?.deck || state.customDeck || null;
   if (activeDeck && activeDeck.length > 0) {
     const q = activeDeck[Math.floor(Math.random() * activeDeck.length)];
     const options = q.options.map((text, idx) => ({
@@ -1020,6 +1038,8 @@ async function startLecturerRoom() {
       deck,
       maxHp: state.maxHp,
       choicesCount: state.choicesCount,
+      enableBot: state.hostBotEnabled,
+      botSpeed: state.aiSpeed,
     });
 
     document.getElementById('host-room-code').textContent = code;

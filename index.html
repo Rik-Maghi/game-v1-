@@ -230,20 +230,31 @@
           <div class="setting-group" id="hp-group">
             <label id="lbl-hp">HP Awal</label>
             <div class="seg-row" id="seg-hp">
+              <button class="seg-btn" data-val="500">500</button>
               <button class="seg-btn active" data-val="1000">1000</button>
               <button class="seg-btn" data-val="1500">1500</button>
               <button class="seg-btn" data-val="2000">2000</button>
             </div>
           </div>
 
-          <!-- Lecturer (Host) PDF & API Setup -->
-          <div class="setting-group full-width hidden" id="lecturer-setup">
+          <!-- Host Bot Toggle (Lecturer Mode Only) -->
+          <div class="setting-group hidden" id="host-bot-setup">
+            <label id="lbl-host-bot">Bot di Room Dosen</label>
+            <div class="seg-row" id="seg-host-bot">
+              <button class="seg-btn active" data-val="off" id="host-bot-off">Tanpa Bot</button>
+              <button class="seg-btn" data-val="on" id="host-bot-on">Tambah AI Bot</button>
+            </div>
+          </div>
+
+          <!-- PDF Slide Quiz Setup (2P, 1P vs AI, and Lecturer) -->
+          <div class="setting-group full-width" id="pdf-deck-setup">
             <label id="lbl-pdf-upload">Materi Slide PDF (Opsional — kosongkan untuk pakai Kosakata)</label>
             <div class="lecturer-box">
               <input type="file" id="pdf-file-input" accept=".pdf" class="styled-input" />
               <div class="api-row">
                 <input type="password" id="gemini-api-input" class="styled-input" placeholder="Gemini API Key (opsional, disimpan di browser Anda)" />
                 <button type="button" class="secondary-btn small-btn" id="btn-generate-quiz">Buat Soal</button>
+                <button type="button" class="secondary-btn small-btn" id="btn-reset-deck" title="Kembali ke Kosakata">Reset</button>
               </div>
               <div class="deck-status" id="deck-status">Siap menggunakan bank kosakata bawaan (atau upload PDF slide).</div>
             </div>

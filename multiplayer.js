@@ -42,13 +42,15 @@ export class HostRoomManager {
     this.onError = onError || (() => {});
   }
 
-  async createRoom({ deck, maxHp, choicesCount }) {
+  async createRoom({ deck, maxHp, choicesCount, enableBot = false, botSpeed = 'normal' }) {
     await ensurePeerJs();
     this.destroy();
 
     this.deck = deck;
     this.maxHp = maxHp;
     this.choicesCount = choicesCount;
+    this.enableBot = enableBot;
+    this.botSpeed = botSpeed;
     this.roomCode = generateRoomCode();
     const peerId = `wfa-room-${this.roomCode}`;
 
@@ -57,6 +59,21 @@ export class HostRoomManager {
 
       this.peer.on('open', () => {
         this.roomActive = true;
+        if (this.enableBot) {
+          this.students.set('bot-arena-1', {
+            id: 'bot-arena-1',
+            name: '🤖 AI BOT',
+            isBot: true,
+            conn: null,
+            score: 0,
+            wins: 0,
+            matches: 0,
+            status: 'waiting',
+            waitStartedAt: Date.now(),
+            lastOpponentId: null,
+            matchId: null,
+          });
+        }
         this.startMatchmakingLoop();
         this.emitState();
         resolve(this.roomCode);
@@ -201,9 +218,45 @@ export class HostRoomManager {
       p2: { id: p2.id, name: p2.name },
     };
 
-    p1.conn.send({ ...payloadBase, yourSide: 'p1' });
-    p2.conn.send({ ...payloadBase, yourSide: 'p2' });
+    if (!p1.isBot && p1.conn) p1.conn.send({ ...payloadBase, yourSide: 'p1' });
+    if (!p2.isBot && p2.conn) p2.conn.send({ ...payloadBase, yourSide: 'p2' });
+
+    if (p1.isBot) this.scheduleBotTurn(match, p1.id, 'p1');
+    if (p2.isBot) this.scheduleBotTurn(match, p2.id, 'p2');
+
     this.emitState();
+  }
+
+  scheduleBotTurn(match, botId, botSide) {
+    if (!this.roomActive || match.finished) return;
+    const speedRanges = {
+      easy: [2100, 3200],
+      normal: [1300, 2200],
+      hard: [800, 1450],
+    };
+    const [minMs, maxMs] = speedRanges[this.botSpeed] || speedRanges.normal;
+    const delay = minMs + Math.random() * (maxMs - minMs);
+
+    match._botTimer = setTimeout(() => {
+      if (!this.roomActive || match.finished) return;
+      const acc = this.botSpeed === 'hard' ? 0.9 : this.botSpeed === 'normal' ? 0.8 : 0.7;
+      const isCorrect = Math.random() < acc;
+      const dmg = isCorrect ? (this.botSpeed === 'hard' ? 125 : this.botSpeed === 'normal' ? 105 : 85) : 0;
+
+      this.handleMatchAction(botId, {
+        matchId: match.id,
+        correct: isCorrect,
+        damage: dmg,
+        isUlt: false,
+        combo: isCorrect ? 1 : 0,
+        speedTag: isCorrect ? 'AI' : '',
+        mana: 0,
+      });
+
+      if (!match.finished) {
+        this.scheduleBotTurn(match, botId, botSide);
+      }
+    }, delay);
   }
 
   handleMatchAction(senderId, msg) {
@@ -237,8 +290,8 @@ export class HostRoomManager {
       p2Hp: match.p2Hp,
     };
 
-    if (p1) p1.conn.send(updateMsg);
-    if (p2) p2.conn.send(updateMsg);
+    if (p1 && !p1.isBot && p1.conn) p1.conn.send(updateMsg);
+    if (p2 && !p2.isBot && p2.conn) p2.conn.send(updateMsg);
 
     if (match.p1Hp <= 0 || match.p2Hp <= 0) {
       const winnerSide = match.p2Hp <= 0 ? 'p1' : 'p2';
@@ -255,6 +308,10 @@ export class HostRoomManager {
 
   finishMatch(match, winnerSide) {
     match.finished = true;
+    if (match._botTimer) {
+      clearTimeout(match._botTimer);
+      match._botTimer = null;
+    }
     const p1 = this.students.get(match.p1Id);
     const p2 = this.students.get(match.p2Id);
     const winner = winnerSide === 'p1' ? p1 : p2;
@@ -289,8 +346,16 @@ export class HostRoomManager {
       maxHp: match.maxHp,
     };
 
-    if (p1) p1.conn.send(endMsg);
-    if (p2) p2.conn.send(endMsg);
+    if (p1 && !p1.isBot && p1.conn) p1.conn.send(endMsg);
+    if (p2 && !p2.isBot && p2.conn) p2.conn.send(endMsg);
+
+    // Bot automatically returns to waiting room to fight next student
+    [p1, p2].forEach((s) => {
+      if (s && s.isBot) {
+        s.status = 'waiting';
+        s.waitStartedAt = Date.now();
+      }
+    });
 
     this.broadcastLeaderboard();
     this.emitState();
@@ -312,6 +377,7 @@ export class HostRoomManager {
   broadcastLeaderboard() {
     const lb = this.getLeaderboard();
     this.students.forEach((s) => {
+      if (s.isBot || !s.conn) return;
       try {
         s.conn.send({ type: 'LEADERBOARD', leaderboard: lb });
       } catch (_) {}
